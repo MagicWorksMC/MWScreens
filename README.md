@@ -1,6 +1,10 @@
 # MWscreens
 
-In-game video screens for MagicWorksMC, **without a resource pack**. Built against the Spigot 1.21.4 API (runs on Paper).
+In-game video screens for MagicWorksMC. Built against the Spigot 1.21.4 API (runs on Paper). Two kinds:
+
+- **Map screens**: no resource pack, flat on a wall, long videos. Everything up to "Ride pack screens" below.
+- **Pack screens**: frames baked into a ride's own resource pack, any angle, very cheap on the server. See
+  [Ride pack screens](#ride-pack-screens).
 
 ## How it works
 
@@ -114,6 +118,107 @@ if (screens != null) {
   for everything, not just the video, so keep big screens at 10-15 fps.
 - Client: map screens are cheap to render.
 - If the main thread becomes the bottleneck, the next step is sending map packets directly via PacketEvents.
+
+## Ride pack screens
+
+A ride that needs pack screens gets its own small **overlay pack** that sits on top of MWMain (Minecraft
+1.20.3+ allows several server packs at once). Guests get it when they walk into the ride's WorldGuard
+regions and lose it after they leave the exit/gift shop. MWMain is never touched or re-sent.
+
+Each screen is one item display entity, so it can face any direction, tilt and roll (diagonal walls,
+ceilings, angled monitors) and can be moved, turned and resized smoothly while playing. Changing frames
+sends about 50 bytes per screen per viewer, against 16 KB per map tile for map screens.
+
+Guests who decline the pack, whose download fails, or whose pack hasn't finished loading simply don't see
+pack screens. Nobody ever sees a missing-texture box.
+
+### Set up a ride
+
+1. Make `plugins/MWscreens/rides/<ride>/ride.yml` (see `docs/example-ride.yml`). The folder name is the ride id.
+2. Split each video into frames at the fps you want (10 is a good default):
+   `ffmpeg -i tot_preshow.mp4 -vf fps=10 plugins/MWscreens/rides/tot/frames/tot_preshow/%05d.png`
+   The builder scales them, so leave them at full size.
+3. `/screen pack build tot` builds `rides/tot/build/tot-<hash8>.zip` in the background and prints its size and
+   the estimated client memory.
+4. Create a GitHub release tagged `tot-<hash8>` in your packs repo and upload the zip to it. Set
+   `ride-packs.url` in `config.yml` once (e.g.
+   `https://github.com/OWNER/REPO/releases/download/{ride}-{hash8}/{file}`). `/screen pack list` shows the URL.
+5. `/screen create tot_tv1 pack tot 4 2.25` while looking at a wall (centered where you look) or into the air.
+6. `/screen pack give <you> tot`, accept, then `/screen play tot_tv1 tot_preshow`.
+
+Every rebuild changes the hash, so clients never use a stale cached copy. Rebuild only when the videos change;
+MWMain updates don't need a rebuild.
+
+### Client memory (the real limit)
+
+All frames of all the ride's videos stay in the guest's GPU memory while they have the pack. The builder
+merges repeated frames and refuses packs over `ride-packs.budget-mb` (default 150) unless you add `--force`.
+Measured on `tot_preshow.mp4` (93 s at 10 fps, 922 frames, 16% merged):
+
+| Frame size | Zip | Estimated GPU memory |
+|---|---|---|
+| 256x144 | 25 MB | ~145 MB |
+| 192x112 | 16 MB | ~84 MB |
+
+A 3-minute video roughly doubles that, so use 192x112 or 160x96 for long ones. Width and height must be
+multiples of 16: other sizes would lower mipmap quality for every block in MWMain.
+
+### Pack changes reload the game
+
+Adding or removing any resource pack makes the client reload its resources (a short freeze). Put `give`
+regions in a calm spot (queue, pre-show room), never mid-ride. Leaving the `give`/`keep` regions waits
+`leave-grace-seconds` before removing the pack, so walking back in doesn't reload twice.
+
+### Commands for pack screens
+
+| Command | What it does |
+|---|---|
+| `/screen create <name> pack <ride> <w> <h>` | New pack screen (sizes in blocks, decimals OK) |
+| `/screen play <screen[,screen2...]> <video> [loop] [at <s>]` | Play; several screens play frame-locked |
+| `/screen pause\|resume <screen>`, `/screen seek <screen> <s>` | Control playback (all screens in the group) |
+| `/screen still <screen> <video> <frame\|Ns>` | Show one frame |
+| `/screen stop <screen>` | Stop and blank |
+| `/screen move <screen> <x y z\|here> [ticks]` | Move (`~` works); ticks animates it |
+| `/screen nudge <screen> <dx dy dz> [ticks]` | Move relative |
+| `/screen rotate <screen> <yaw> <pitch> [roll] [ticks]` | Any angle (`~` works); `rotate <screen> me` faces you |
+| `/screen resize <screen> <w> <h> [ticks]` | Resize |
+| `/screen hide\|show <screen>`, `/screen viewrange <screen> <x>` | Visibility; render distance multiplier |
+| `/screen info <screen>` | Position, angle, playback, how many can see it |
+| `/screen pack build <ride> [--force]` | Build the overlay pack |
+| `/screen pack list`, `/screen pack status [player]` | Rides, URLs, who has which pack |
+| `/screen pack give <player> <ride>`, `leave <player>`, `reset <player>` | Hand out / remove packs by hand |
+| `/screen pack reload` | Re-read ride.yml files and manifests |
+
+Yaw follows Minecraft: 0 faces south, 90 west, -90 east, 180 north. Positive pitch tilts the face down.
+
+### API for pack screens
+
+```java
+PackManager packs = MWScreens.api().packs();
+packs.enterRide(player, "tot");                 // send the ride pack (no-op if they have it)
+packs.leaveRide(player);                         // remove after the grace period
+packs.packState(player, "tot");                  // NONE, PENDING, LOADED, DECLINED, FAILED
+
+String err = packs.play(List.of("tot_tv1", "tot_tv2"), "tot_preshow", false, 0); // null = OK
+packs.pause("tot_tv1"); packs.resume("tot_tv1"); packs.seek("tot_tv1", 12.5); packs.stop("tot_tv1");
+packs.showFrame("tot_tv1", "tot_logo", 0);
+packs.setPose("tot_tv1", new PackScreen.Pose("world", x, y, z, yaw, pitch, roll, 4f, 2.25f), 20); // animate 1 s
+```
+
+`MWScreens.api().play/stop/isPlaying` also work on pack screens. Events: `RidePackStateEvent` (a guest's
+pack state changed) and `ScreenPlaybackEvent` (START, STOP, FINISH, PAUSE, RESUME, SEEK, CUE). Packs handed
+out through the API are not removed by regions; call `leaveRide` yourself.
+
+### Files
+
+- `plugins/MWscreens/rides/<ride>/ride.yml`, `frames/<video>/`, `build/` (zip + `manifest.yml`).
+- `plugins/MWscreens/pack-screens.yml`: saved pack screens. Their entities aren't saved with the world; they
+  are respawned when the chunk loads.
+
+### Not handled yet
+
+- Guests on clients older than 1.20.3 (through ViaVersion) can only hold one pack; they'd lose MWMain. If you
+  allow old clients, keep them out of ride regions or ask for a ViaVersion check.
 
 ## Files
 

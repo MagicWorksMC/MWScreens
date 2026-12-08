@@ -12,3 +12,15 @@ videos:
     on-start:
       - "say Video {video} starting on {screen}"
     on-stop: []
+
+# Resource-pack ride screens. See README.md, "Ride pack screens".
+ride-packs:
+  # Where guests download a ride's pack. {ride} {hash8} {sha1} {file} are filled in from the last build.
+  # With GitHub releases: create a release tagged {ride}-{hash8} and upload {file} to it.
+  url: "https://github.com/OWNER/REPO/releases/download/{ride}-{hash8}/{file}"
+  # After leaving a ride's regions, wait this long before taking the pack off (re-entering cancels it).
+  leave-grace-seconds: 20
+  # Refuse to build a pack whose frames would use more client GPU memory than this (estimate, after dedupe).
+  budget-mb: 150
+  # A failed download is retried once after this delay.
+  retry-delay-seconds: 5

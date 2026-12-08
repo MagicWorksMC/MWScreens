@@ -4,7 +4,8 @@ main: capen.dev.mwScreens.MWScreens
 api-version: '1.21'
 prefix: MWscreens
 authors: [ CapenDev ]
-description: In-game video screens without a resource pack.
+description: In-game video screens (map screens, and resource-pack ride screens).
+softdepend: [WorldGuard]
 website: capendev.com
 commands:
   screen:
