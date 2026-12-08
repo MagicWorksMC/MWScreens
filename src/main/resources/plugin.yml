@@ -1,0 +1,18 @@
+name: MWscreens
+version: '${project.version}'
+main: capen.dev.mwScreens.MWScreens
+api-version: '1.21'
+prefix: MWscreens
+authors: [ CapenDev ]
+description: In-game video screens without a resource pack.
+website: capendev.com
+commands:
+  screen:
+    description: Manage and play in-game video screens
+    usage: /screen help
+    aliases: [screens, mwscreen]
+    permission: mwscreens.use
+permissions:
+  mwscreens.use:
+    description: Create, remove and play video screens
+    default: op
