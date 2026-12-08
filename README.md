@@ -9,16 +9,9 @@ map palette (about 250 colors) and deflate-compressed. During playback the serve
 a background thread and pushes the pixels that changed. There is no video decoding on the server and no
 FFmpeg/JavaCV in the jar.
 
-There are two screen backends:
-
-| | `map` (default) | `text` (experimental) |
-|---|---|---|
-| Built from | invisible, fixed **glow item frames** holding maps | one **TextDisplay** entity per pixel row, rows of colored `█` |
-| Resolution | 128x128 px **per block** (4x2 screen = 512x256) | `text.pixels-per-block` (default 8, so 4x2 = 32x16) |
-| Colors | ~250 (map palette, dithered) | same ~250 colors |
-| Needs a wall | yes (frames hang in the air block in front of it) | no |
-| Client cost | very low | high (thousands of text glyphs) |
-| Status | working | **needs in-game calibration** |
+Screens are built from invisible, fixed **glow item frames** holding maps, hung in the air block in front of a
+wall. Each block is 128x128 px (a 4x2 screen is 512x256), using the ~250 colors of the map palette (dithered).
+Client cost is very low.
 
 Why not an ItemDisplay holding a map? Display entities draw a map as the paper **icon**, not its picture.
 Only item frames (and the player's hand) draw map contents.
@@ -67,8 +60,8 @@ folder locally (git-ignored). Copy it to `plugins/MWscreens/videos/`.
 
 | Command | What it does |
 |---|---|
-| `/screen create <name> <w> <h> [map\|text]` | Build a screen on the wall you look at. That block is the bottom-left corner |
-| `/screen remove <name>` | Remove the frames/entities and forget the screen |
+| `/screen create <name> <w> <h>` | Build a screen on the wall you look at. That block is the bottom-left corner |
+| `/screen remove <name>` | Remove the item frames and forget the screen |
 | `/screen list` | Screens and what they are playing |
 | `/screen test <screen>` | Calibration pattern (color bars, gray ramp, grid on block edges) |
 | `/screen convert <folder> <fps> [w h] [none\|ordered\|floyd]` | Frames folder to `<folder>.dhsv` |
@@ -112,14 +105,6 @@ if (screens != null) {
 }
 ```
 
-## Calibrating text screens
-
-Run `/screen test <name>`, adjust `text:` in config.yml, then `/screen reload` and test again.
-
-- Gaps between columns: lower `glyph-advance`. Columns overlapping: raise it.
-- Gaps between rows: lower `line-height`, or raise it if rows overlap.
-- Whole picture too high or low: `y-offset`. Mirrored or only visible from behind: `flip: true`.
-
 ## Performance
 
 - Server: frames are read off the main thread. Pushing changed map tiles to viewers is on the main thread, and
@@ -127,7 +112,7 @@ Run `/screen test <name>`, adjust `text:` in config.yml, then `/screen reload` a
 - Network (usually the limit): a 128x128 tile is 16 KB before compression, and each viewer gets their own copy.
   The demo clip works out to roughly 150-300 KB/s per viewer on a 4x2 screen. Slow connections can lag
   for everything, not just the video, so keep big screens at 10-15 fps.
-- Client: map screens are cheap; text screens are not.
+- Client: map screens are cheap to render.
 - If the main thread becomes the bottleneck, the next step is sending map packets directly via PacketEvents.
 
 ## Files

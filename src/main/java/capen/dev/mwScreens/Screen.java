@@ -42,7 +42,7 @@ public abstract class Screen {
         return placement;
     }
 
-    /** "map" or "text". */
+    /** Backend name saved in screens.yml. Currently always "map". */
     public abstract String type();
 
     /** Native resolution of this screen in pixels. Videos at this size are shown 1:1, others get scaled. */
@@ -82,10 +82,7 @@ public abstract class Screen {
                 s.getInt("x"), s.getInt("y"), s.getInt("z"),
                 BlockFace.valueOf(s.getString("face", "NORTH")),
                 s.getInt("width", 1), s.getInt("height", 1));
-        return switch (s.getString("type", "map")) {
-            case "text" -> new TextScreen(module, name, p);
-            default -> MapScreen.load(module, name, p, s);
-        };
+        return MapScreen.load(module, name, p, s);
     }
 
     // ---- geometry helpers ---------------------------------------------------------------------------

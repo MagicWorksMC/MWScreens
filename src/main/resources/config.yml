@@ -5,17 +5,6 @@ view-distance: 64
 # Blank the screen when a video ends or is stopped.
 clear-on-stop: true
 
-# Experimental text-display screens. Tune these with /screen test <screen> and /screen reload.
-text:
-  pixels-per-block: 8      # resolution: 8 means a 4x2 screen is 32x16 pixels
-  glyph: "█"               # character used for each pixel
-  glyph-advance: 6         # width of one glyph incl. spacing, in font pixels
-  line-height: 10          # height of one text line, in font pixels
-  units-per-block: 40      # font pixels per block at scale 1
-  y-offset: 0              # nudge rows up/down (blocks)
-  wall-offset: 0.02        # distance in front of the wall (blocks)
-  flip: false              # set true if the text shows mirrored / from behind
-
 # Commands to run (as console) when a video starts or stops, e.g. OpenAudioMc audio.
 # Placeholders: {screen} {video} {world} {x} {y} {z} (screen center)
 videos:

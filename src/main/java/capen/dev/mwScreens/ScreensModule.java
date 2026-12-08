@@ -96,11 +96,6 @@ public final class ScreensModule {
             pb.stop();
         }
         playing.clear();
-        for (Screen s : screens.values()) {
-            if (s instanceof TextScreen) {
-                s.clear(); // text displays are temporary entities
-            }
-        }
         decoder.shutdownNow();
     }
 
@@ -141,7 +136,7 @@ public final class ScreensModule {
         return null;
     }
 
-    /** Stops a screen and blanks it (or hides it, for text screens). Returns false if the screen doesn't exist. */
+    /** Stops a screen and blanks it. Returns false if the screen doesn't exist. */
     public boolean stop(String screenName) {
         Screen screen = screens.get(key(screenName));
         if (screen == null) {
@@ -182,16 +177,14 @@ public final class ScreensModule {
         return SAFE_NAME.matcher(name).matches();
     }
 
-    String addScreen(CommandSender sender, String name, Screen.Placement placement, String type) {
+    String addScreen(CommandSender sender, String name, Screen.Placement placement) {
         if (!isValidName(name)) {
             return "Names may only use letters, numbers, - and _";
         }
         if (screens.containsKey(key(name))) {
             return "A screen called '" + name + "' already exists";
         }
-        Screen screen = type.equals("text")
-                ? new TextScreen(this, name, placement)
-                : new MapScreen(this, name, placement);
+        Screen screen = new MapScreen(this, name, placement);
         if (!screen.build(sender)) {
             return "Screen not created";
         }
@@ -341,9 +334,16 @@ public final class ScreensModule {
             return;
         }
         YamlConfiguration yaml = YamlConfiguration.loadConfiguration(screensFile);
+        List<String> dropped = new ArrayList<>();
         for (String name : yaml.getKeys(false)) {
             ConfigurationSection s = yaml.getConfigurationSection(name);
             if (s == null) {
+                continue;
+            }
+            if ("text".equals(s.getString("type"))) {
+                // The experimental text-display backend was removed. Its entities were never saved with the
+                // world, so dropping the entry from screens.yml is all the cleanup it needs.
+                dropped.add(name);
                 continue;
             }
             try {
@@ -351,6 +351,11 @@ public final class ScreensModule {
             } catch (RuntimeException e) {
                 plugin.getLogger().log(Level.WARNING, "Could not load screen " + name, e);
             }
+        }
+        if (!dropped.isEmpty()) {
+            plugin.getLogger().info("Removed text screen(s) " + dropped + " from screens.yml: text screens are no "
+                    + "longer supported. Recreate them as map screens with /screen create.");
+            saveScreens();
         }
     }
 
@@ -388,14 +393,6 @@ public final class ScreensModule {
     static final class Settings {
         final double viewDistance;
         final boolean clearOnStop;
-        final int textPixelsPerBlock;
-        final String textGlyph;
-        final double textGlyphAdvance;
-        final double textLineHeight;
-        final double textUnitsPerBlock;
-        final double textYOffset;
-        final double textWallOffset;
-        final boolean textFlip;
         private final ConfigurationSection videos;
 
         Settings(ConfigurationSection s) {
@@ -404,14 +401,6 @@ public final class ScreensModule {
             }
             viewDistance = s.getDouble("view-distance", 64);
             clearOnStop = s.getBoolean("clear-on-stop", true);
-            textPixelsPerBlock = Math.max(1, s.getInt("text.pixels-per-block", 8));
-            textGlyph = s.getString("text.glyph", "█");
-            textGlyphAdvance = s.getDouble("text.glyph-advance", 6);
-            textLineHeight = s.getDouble("text.line-height", 10);
-            textUnitsPerBlock = s.getDouble("text.units-per-block", 40);
-            textYOffset = s.getDouble("text.y-offset", 0);
-            textWallOffset = s.getDouble("text.wall-offset", 0.02);
-            textFlip = s.getBoolean("text.flip", false);
             videos = s.getConfigurationSection("videos");
         }
 

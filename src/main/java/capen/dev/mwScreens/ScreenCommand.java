@@ -82,12 +82,7 @@ final class ScreenCommand implements TabExecutor {
             case "videos" -> videos(sender);
             case "reload" -> {
                 module.reloadSettings();
-                for (Screen s : module.screens()) {
-                    if (s instanceof TextScreen && !module.isPlaying(s.name())) {
-                        s.clear(); // respawn with new geometry next time something is shown
-                    }
-                }
-                msg(sender, "Reloaded screen settings. Text screens pick up new geometry on their next test/play.");
+                msg(sender, "Reloaded screen settings.");
             }
             default -> help(sender, label);
         }
@@ -100,7 +95,7 @@ final class ScreenCommand implements TabExecutor {
             return;
         }
         if (args.length < 4) {
-            msg(sender, "Usage: /screen create <name> <width> <height> [map|text]");
+            msg(sender, "Usage: /screen create <name> <width> <height>");
             msg(sender, "Look at the wall block where the screen's bottom-left corner should go.");
             return;
         }
@@ -117,12 +112,6 @@ final class ScreenCommand implements TabExecutor {
             msg(sender, "Width and height must be between 1 and " + MAX_SIZE + " blocks");
             return;
         }
-        String type = args.length > 4 ? args[4].toLowerCase(Locale.ROOT) : "map";
-        if (!type.equals("map") && !type.equals("text")) {
-            msg(sender, "Type must be map or text");
-            return;
-        }
-
         RayTraceResult hit = player.rayTraceBlocks(16, FluidCollisionMode.NEVER);
         if (hit == null || hit.getHitBlock() == null || hit.getHitBlockFace() == null) {
             msg(sender, "Look at a wall block within 16 blocks.");
@@ -137,13 +126,13 @@ final class ScreenCommand implements TabExecutor {
         Screen.Placement placement = new Screen.Placement(origin.getWorld().getName(),
                 origin.getX(), origin.getY(), origin.getZ(), face, width, height);
 
-        String err = module.addScreen(sender, args[1], placement, type);
+        String err = module.addScreen(sender, args[1], placement);
         if (err != null) {
             msg(sender, ChatColor.RED + err);
             return;
         }
         Screen s = module.screen(args[1]);
-        msg(sender, "Created " + type + " screen " + s.name() + " (" + width + "x" + height + " blocks, facing "
+        msg(sender, "Created screen " + s.name() + " (" + width + "x" + height + " blocks, facing "
                 + face.name().toLowerCase(Locale.ROOT) + ").");
         msg(sender, "Native resolution is " + ChatColor.YELLOW + s.pixelWidth() + "x" + s.pixelHeight()
                 + ChatColor.WHITE + " px. Export your frames at that size for a sharp picture.");
@@ -216,7 +205,7 @@ final class ScreenCommand implements TabExecutor {
     }
 
     private void help(CommandSender sender, String label) {
-        msg(sender, "/" + label + " create <name> <w> <h> [map|text] - build a screen on the wall you look at");
+        msg(sender, "/" + label + " create <name> <w> <h> - build a screen on the wall you look at");
         msg(sender, "/" + label + " remove <name>");
         msg(sender, "/" + label + " list");
         msg(sender, "/" + label + " test <screen> - calibration pattern");
@@ -242,8 +231,6 @@ final class ScreenCommand implements TabExecutor {
                 options.addAll(module.videoNames());
             } else if (args.length == 4 && sub.equals("play")) {
                 options.add("loop");
-            } else if (args.length == 5 && sub.equals("create")) {
-                options.addAll(List.of("map", "text"));
             } else if (args.length == 3 && sub.equals("convert")) {
                 options.addAll(List.of("10", "15", "20"));
             }
