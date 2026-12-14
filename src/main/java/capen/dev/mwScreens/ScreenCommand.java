@@ -24,13 +24,19 @@ final class ScreenCommand implements TabExecutor {
 
     static final String PREFIX = ChatColor.DARK_AQUA + "[Screens] " + ChatColor.WHITE;
     private static final int MAX_SIZE = 16;
-    private static final List<String> SUBCOMMANDS =
-            List.of("create", "remove", "list", "test", "play", "stop", "convert", "videos", "reload");
+    private static final List<String> SUBCOMMANDS = new ArrayList<>(
+            List.of("create", "remove", "list", "test", "play", "stop", "convert", "videos", "reload", "pack"));
+
+    static {
+        SUBCOMMANDS.addAll(PackCommand.SCREEN_SUBS);
+    }
 
     private final ScreensModule module;
+    private final PackCommand pack;
 
     ScreenCommand(ScreensModule module) {
         this.module = module;
+        this.pack = new PackCommand(module);
     }
 
     @Override
@@ -39,12 +45,24 @@ final class ScreenCommand implements TabExecutor {
             help(sender, label);
             return true;
         }
-        switch (args[0].toLowerCase(Locale.ROOT)) {
-            case "create" -> create(sender, args);
+        String sub = args[0].toLowerCase(Locale.ROOT);
+        if (PackCommand.SCREEN_SUBS.contains(sub)) {
+            pack.screenCommand(sender, sub, args);
+            return true;
+        }
+        switch (sub) {
+            case "pack" -> pack.pack(sender, args);
+            case "create" -> {
+                if (args.length >= 3 && args[2].equalsIgnoreCase("pack")) {
+                    pack.create(sender, args);
+                } else {
+                    create(sender, args);
+                }
+            }
             case "remove" -> {
                 if (args.length < 2) {
                     msg(sender, "Usage: /screen remove <name>");
-                } else if (module.removeScreen(args[1])) {
+                } else if (module.packs().removeScreen(args[1]) || module.removeScreen(args[1])) {
                     msg(sender, "Removed screen " + args[1]);
                 } else {
                     msg(sender, "Unknown screen " + args[1]);
@@ -53,7 +71,9 @@ final class ScreenCommand implements TabExecutor {
             case "list" -> list(sender);
             case "test" -> {
                 Screen s = args.length < 2 ? null : module.screen(args[1]);
-                if (s == null) {
+                if (s == null && args.length >= 2 && module.packs().screen(args[1]) != null) {
+                    msg(sender, "Pack screens have no test pattern. Use /screen still <screen> <video> 0");
+                } else if (s == null) {
                     msg(sender, "Usage: /screen test <screen>");
                 } else {
                     module.showTest(s);
@@ -63,6 +83,10 @@ final class ScreenCommand implements TabExecutor {
             case "play" -> {
                 if (args.length < 3) {
                     msg(sender, "Usage: /screen play <screen> <video> [loop]");
+                    break;
+                }
+                if (module.packs().screen(args[1].split(",")[0]) != null) {
+                    pack.play(sender, args);
                     break;
                 }
                 boolean loop = args.length > 3 && args[3].equalsIgnoreCase("loop");
@@ -139,9 +163,17 @@ final class ScreenCommand implements TabExecutor {
     }
 
     private void list(CommandSender sender) {
-        if (module.screens().isEmpty()) {
+        if (module.screens().isEmpty() && module.packs().screens().isEmpty()) {
             msg(sender, "No screens yet. Use /screen create");
             return;
+        }
+        for (capen.dev.mwScreens.pack.PackScreen s : module.packs().screens()) {
+            capen.dev.mwScreens.pack.PackPlayback pb = module.packs().playback(s.name());
+            String state = pb == null ? ChatColor.GRAY + "idle"
+                    : ChatColor.GREEN + (pb.isPaused() ? "paused " : "playing ") + pb.video().name()
+                    + String.format(" %.0f/%.0fs", pb.positionSeconds(), pb.video().durationSeconds());
+            msg(sender, ChatColor.YELLOW + s.name() + ChatColor.WHITE + " pack (" + s.ride() + ") "
+                    + s.pose().width() + "x" + s.pose().height() + " - " + state);
         }
         for (Screen s : module.screens()) {
             Screen.Placement p = s.placement();
@@ -214,6 +246,7 @@ final class ScreenCommand implements TabExecutor {
         msg(sender, "/" + label + " play <screen> <video> [loop]");
         msg(sender, "/" + label + " stop <screen>");
         msg(sender, "/" + label + " reload");
+        PackCommand.help(sender, label);
     }
 
     @Override
@@ -223,14 +256,21 @@ final class ScreenCommand implements TabExecutor {
             options.addAll(SUBCOMMANDS);
         } else {
             String sub = args[0].toLowerCase(Locale.ROOT);
+            options.addAll(pack.tab(args));
             if (args.length == 2 && List.of("remove", "test", "play", "stop").contains(sub)) {
                 module.screens().forEach(s -> options.add(s.name()));
+                module.packs().screens().forEach(s -> options.add(s.name()));
+            } else if (args.length == 3 && sub.equals("play") && module.packs().screen(args[1].split(",")[0]) != null) {
+                options.addAll(pack.videosFor(args[1]));
             } else if (args.length == 2 && sub.equals("convert")) {
                 options.addAll(module.frameFolders());
             } else if (args.length == 3 && sub.equals("play")) {
                 options.addAll(module.videoNames());
-            } else if (args.length == 4 && sub.equals("play")) {
+            } else if (args.length >= 4 && sub.equals("play")) {
                 options.add("loop");
+                if (module.packs().screen(args[1].split(",")[0]) != null) {
+                    options.add("at");
+                }
             } else if (args.length == 3 && sub.equals("convert")) {
                 options.addAll(List.of("10", "15", "20"));
             }

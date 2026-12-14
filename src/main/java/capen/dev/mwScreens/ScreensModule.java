@@ -1,5 +1,6 @@
 package capen.dev.mwScreens;
 
+import capen.dev.mwScreens.pack.PackManager;
 import capen.dev.mwScreens.video.TestPattern;
 import capen.dev.mwScreens.video.VideoConverter;
 import capen.dev.mwScreens.video.VideoFile;
@@ -52,7 +53,8 @@ public final class ScreensModule {
     private final File screensFile;
     private final Path videosDir;
     private Settings settings;
-    private final ScreenCommand commandHandler = new ScreenCommand(this);
+    private final PackManager packs;
+    private final ScreenCommand commandHandler;
 
     /**
      * Runs a /screen subcommand from another command (e.g. "/dhsride screen ..."). Checks the
@@ -70,6 +72,13 @@ public final class ScreensModule {
         this.plugin = plugin;
         this.screensFile = new File(plugin.getDataFolder(), "screens.yml");
         this.videosDir = plugin.getDataFolder().toPath().resolve("videos");
+        this.packs = new PackManager(plugin);
+        this.commandHandler = new ScreenCommand(this);
+    }
+
+    /** Resource-pack ride screens: ride packs, pack screens and their playback. */
+    public PackManager packs() {
+        return packs;
     }
 
     public void enable() {
@@ -80,6 +89,7 @@ public final class ScreensModule {
         }
         reloadSettings();
         loadScreens();
+        packs.enable();
 
         PluginCommand command = plugin.getCommand("screen");
         if (command != null) {
@@ -92,6 +102,7 @@ public final class ScreensModule {
     }
 
     public void disable() {
+        packs.disable();
         for (ScreenPlayback pb : new ArrayList<>(playing.values())) {
             pb.stop();
         }
@@ -107,6 +118,9 @@ public final class ScreensModule {
      * @return null on success, otherwise a human-readable error
      */
     public String play(String screenName, String videoName, boolean loop) {
+        if (screenName.contains(",") || packs.screen(screenName) != null) {
+            return packs.play(List.of(screenName.split(",")), videoName, loop, 0);
+        }
         Screen screen = screens.get(key(screenName));
         if (screen == null) {
             return "Unknown screen '" + screenName + "'";
@@ -138,6 +152,9 @@ public final class ScreensModule {
 
     /** Stops a screen and blanks it. Returns false if the screen doesn't exist. */
     public boolean stop(String screenName) {
+        if (packs.screen(screenName) != null) {
+            return packs.stop(screenName);
+        }
         Screen screen = screens.get(key(screenName));
         if (screen == null) {
             return false;
@@ -148,7 +165,7 @@ public final class ScreensModule {
     }
 
     public boolean isPlaying(String screenName) {
-        return playing.containsKey(key(screenName));
+        return playing.containsKey(key(screenName)) || packs.isPlaying(screenName);
     }
 
     // ---- operations used by the command ------------------------------------------------------------
@@ -181,7 +198,7 @@ public final class ScreensModule {
         if (!isValidName(name)) {
             return "Names may only use letters, numbers, - and _";
         }
-        if (screens.containsKey(key(name))) {
+        if (screens.containsKey(key(name)) || packs.screen(name) != null) {
             return "A screen called '" + name + "' already exists";
         }
         Screen screen = new MapScreen(this, name, placement);
@@ -277,6 +294,7 @@ public final class ScreensModule {
     void reloadSettings() {
         plugin.reloadConfig();
         settings = new Settings(plugin.getConfig());
+        packs.reloadAll();
     }
 
     void onPlaybackFinished(ScreenPlayback pb) {

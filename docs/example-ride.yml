@@ -1,0 +1,47 @@
+# plugins/MWscreens/rides/tot/ride.yml
+# The folder name (tot) is the ride id: lowercase letters, numbers, - and _.
+
+pack:
+  # Shown in the download prompt. Guests can decline; they just don't see this ride's screens.
+  prompt: "Tower of Terror uses video screens. Accept to see them."
+  # Optional: override ride-packs.url from config.yml for this ride.
+  # url: "https://github.com/OWNER/REPO/releases/download/{ride}-{hash8}/{file}"
+
+# WorldGuard regions (ids, any case).
+regions:
+  # Entering any of these sends the pack. Put these somewhere calm (queue, pre-show room): the game
+  # reloads its resources when a pack is added or removed.
+  give: [tot_queue_2, tot_preshow_room]
+  # The pack stays while the guest is in these. Leaving every give/keep region removes it after
+  # leave-grace-seconds.
+  keep: [tot_ride, tot_unload, tot_exit, tot_giftshop]
+
+leave-grace-seconds: 20
+
+videos:
+  # Frames go in rides/tot/frames/tot_preshow/ (one image per frame, already at this fps):
+  #   ffmpeg -i tot_preshow.mp4 -vf fps=10 frames/tot_preshow/%05d.png
+  tot_preshow:
+    fps: 10
+    # Texture size per frame. Both must be multiples of 16. 256x144, 192x112 or 160x96 are good picks.
+    width: 192
+    height: 112
+    # fit = letterbox, fill = crop to fill, stretch = ignore aspect ratio
+    fit: fit
+    # Frames this close to the previous stored frame (mean difference per color channel, 0-255) are reused.
+    # 0 = only exact repeats. 1.5 is invisible in practice; 3 saves more on slow scenes.
+    dedupe: 1.5
+    loop: false
+    hold-last-frame: false
+    # Console commands. Placeholders: {screen} {screens} {ride} {video} {world} {x} {y} {z} {time} {time_ms}
+    on-start:
+      - "openaudio play @a[x={x},y={y},z={z},distance=..20] https://your.host/tot_preshow.mp3"
+    on-stop:
+      - "openaudio stop @a[x={x},y={y},z={z},distance=..20]"
+    on-pause: []
+    on-resume: []
+    on-seek: []
+    # Cue points (seconds into the video). Also fired as ScreenPlaybackEvent with action CUE.
+    cues:
+      - at: 12.5
+        run: ["say Lightning!"]

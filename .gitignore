@@ -115,3 +115,6 @@ run/
 # Local screen test clips
 test-videos/
 
+
+# Local copy of dependency jars (mvn dependency:copy-dependencies -DoutputDirectory=lib)
+lib/
